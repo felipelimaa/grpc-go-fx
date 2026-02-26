@@ -1,4 +1,5 @@
-.PHONY: install-tools generate run-api test test-cover
+.PHONY: install-tools generate run-api test test-cover \
+        localstack-up localstack-down tf-init tf-apply infra-up
 # API listens on API_PORT.
 API_PORT ?= 50051
 API_ADDR ?= :$(API_PORT)
@@ -27,3 +28,32 @@ test:
 test-cover:
 	@go test ./internal/api ./internal/gateway ./internal/config -coverprofile=coverage.out
 	@go tool cover -func=coverage.out
+
+# ── LocalStack ────────────────────────────────────────────────────────────────
+
+# Start LocalStack (Docker must be running).
+localstack-up:
+	@docker compose up -d
+	@echo "LocalStack starting on http://localhost:4566 — wait ~10s for it to be healthy."
+
+# Stop and remove LocalStack containers and volumes.
+localstack-down:
+	@docker compose down -v
+
+# ── Terraform ─────────────────────────────────────────────────────────────────
+TF_DIR := scripts/terraform
+
+# Initialize the Terraform working directory.
+tf-init:
+	@terraform -chdir=$(TF_DIR) init
+
+# Apply the Terraform plan against LocalStack (auto-approve).
+tf-apply:
+	@terraform -chdir=$(TF_DIR) apply -auto-approve
+
+# Bootstrap the full local infra: start LocalStack then provision with Terraform.
+infra-up: localstack-up
+	@echo "Waiting for LocalStack to be healthy..."
+	@sleep 10
+	@$(MAKE) tf-init
+	@$(MAKE) tf-apply
